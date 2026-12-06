@@ -16,8 +16,8 @@ class SymptomSerializer(serializers.ModelSerializer):
         ]
 
 
-class DiagnosisResultSerializer(serializers.Serializer):
-    """Satu baris hasil dari `rank_causes`. Bukan model, karena hasil tidak disimpan."""
+class RankedCauseSerializer(serializers.Serializer):
+    """Hasil rank_causes, bukan model karena ga disimpan."""
 
     title = serializers.CharField(source="cause.title")
     likelihood = serializers.CharField()
