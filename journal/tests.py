@@ -890,3 +890,210 @@ class SummaryApiTests(ViewBase):
     def test_summary_does_not_leak_other_users_logs(self):
         data = self.client.get("/api/journal/summary/").json()
         self.assertEqual(sum(data["by_status"].values()), 0)
+
+
+class ApiV1Tests(JournalBase):
+    def setUp(self):
+        super().setUp()
+        self.mine = self.make_log(title="Ganti baterai", status=Status.SUCCEEDED, cost_spent=500_000)
+        self.planned = self.make_log(title="Ganti layar", status=Status.PLANNED)
+        self.foreign = self.make_log(user=self.other, title="Rahasia orang lain")
+
+    def login(self):
+        self.client.force_login(self.user)
+
+    def test_visitor_cannot_list_or_open_a_log(self):
+        self.assertEqual(self.client.get("/api/v1/journal/").status_code, 403)
+        self.assertEqual(self.client.get(f"/api/v1/journal/{self.mine.pk}/").status_code, 403)
+
+    def test_member_list_returns_only_own_logs(self):
+        self.login()
+        data = self.client.get("/api/v1/journal/").json()
+        self.assertEqual(data["count"], 2)
+        self.assertNotIn("Rahasia orang lain", [log["title"] for log in data["results"]])
+
+    def test_list_carries_status_device_and_impact(self):
+        self.login()
+        logs = {log["id"]: log for log in self.client.get("/api/v1/journal/").json()["results"]}
+        done = logs[self.mine.pk]
+        self.assertEqual(done["status"], "succeeded")
+        self.assertEqual(done["status_label"], "Berhasil")
+        self.assertEqual(done["device"], self.device.slug)
+        self.assertEqual(done["device_name"], "iPhone 12")
+        self.assertEqual(done["impact"], {"waste_avoided_kg": 0.2, "cost_avoided": 2_500_000})
+        self.assertIsNone(logs[self.planned.pk]["impact"])
+
+    def test_device_falls_back_to_the_guide_device(self):
+        guide = RepairGuide.objects.create(
+            device=self.device, author=self.user, title="Ganti baterai", slug="ganti-baterai",
+            summary="s", difficulty="Easy", time_required_minutes=5, published=True,
+        )
+        log = self.make_log(device=None, guide=guide, title="Dari panduan")
+        self.login()
+        data = self.client.get(f"/api/v1/journal/{log.pk}/").json()
+        self.assertEqual(data["device"], self.device.slug)
+        self.assertEqual(data["guide"], "ganti-baterai")
+        self.assertEqual(data["guide_title"], "Ganti baterai")
+
+    def test_list_filters_by_status(self):
+        self.login()
+        data = self.client.get("/api/v1/journal/?status=planned").json()
+        self.assertEqual([log["title"] for log in data["results"]], ["Ganti layar"])
+
+    def test_unknown_status_is_ignored(self):
+        self.login()
+        self.assertEqual(self.client.get("/api/v1/journal/?status=ngawur").json()["count"], 2)
+
+    def test_detail_of_own_log(self):
+        self.login()
+        self.assertEqual(self.client.get(f"/api/v1/journal/{self.mine.pk}/").json()["title"], "Ganti baterai")
+
+    def test_detail_of_someone_elses_log_is_404(self):
+        self.login()
+        self.assertEqual(self.client.get(f"/api/v1/journal/{self.foreign.pk}/").status_code, 404)
+
+    def test_empty_write_is_validated_not_saved(self):
+        self.login()
+        before = RepairLog.objects.count()
+        self.assertEqual(self.client.post("/api/v1/journal/", {}).status_code, 400)
+        self.assertEqual(RepairLog.objects.count(), before)
+
+    def test_visitor_summary_exposes_site_counter_only(self):
+        data = self.client.get("/api/v1/journal/summary/").json()
+        self.assertIsNone(data["summary"])
+        self.assertIsNone(data["by_status"])
+        self.assertEqual(data["site"], {"repairs": 1, "waste_avoided_kg": 0.2, "cost_avoided": 2_500_000})
+
+    def test_member_summary_has_personal_impact_and_status_counts(self):
+        self.login()
+        data = self.client.get("/api/v1/journal/summary/").json()
+        self.assertEqual(data["summary"], {"repairs": 1, "waste_avoided_kg": 0.2, "cost_avoided": 2_500_000})
+        self.assertEqual(
+            data["by_status"],
+            {"planned": 1, "in_progress": 0, "succeeded": 1, "failed": 0},
+        )
+
+
+class ApiV1WriteTests(JournalBase):
+    """Endpoint tulis untuk aplikasi mobile, login pakai token DRF."""
+
+    def setUp(self):
+        super().setUp()
+        from rest_framework.authtoken.models import Token
+
+        token = Token.objects.create(user=self.user)
+        self.auth = {"HTTP_AUTHORIZATION": f"Token {token.key}"}
+        self.mine = self.make_log(title="Ganti baterai", status=Status.PLANNED)
+        self.foreign = self.make_log(user=self.other, title="Rahasia orang lain")
+
+    def payload(self, **kwargs):
+        data = {
+            "title": "Ganti LCD",
+            "status": Status.SUCCEEDED,
+            "guide": None,
+            "device": self.device.slug,
+            "repaired_at": str(date.today()),
+            "cost_spent": 250_000,
+            "notes": "",
+        }
+        data.update(kwargs)
+        return data
+
+    def test_token_member_sees_personal_summary(self):
+        data = self.client.get("/api/v1/journal/summary/", **self.auth).json()
+        self.assertIsNotNone(data["summary"])
+
+    def test_create_with_token_returns_log_and_impact(self):
+        response = self.client.post(
+            "/api/v1/journal/", self.payload(), content_type="application/json", **self.auth
+        )
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertEqual(data["device"], self.device.slug)
+        self.assertIsNotNone(data["impact"])
+        self.assertTrue(RepairLog.objects.filter(user=self.user, title="Ganti LCD").exists())
+
+    def test_create_uses_form_validation(self):
+        response = self.client.post(
+            "/api/v1/journal/",
+            self.payload(title="", device=None),
+            content_type="application/json",
+            **self.auth,
+        )
+        self.assertEqual(response.status_code, 400)
+        errors = response.json()
+        self.assertEqual(errors["title"], ["Judul wajib diisi."])
+        self.assertIn("device", errors)
+
+    def test_unknown_device_slug_is_rejected(self):
+        response = self.client.post(
+            "/api/v1/journal/",
+            self.payload(device="tidak-ada"),
+            content_type="application/json",
+            **self.auth,
+        )
+        self.assertEqual(response.json()["device"], ["Perangkat tidak ditemukan."])
+
+    def test_patch_updates_own_log(self):
+        response = self.client.patch(
+            f"/api/v1/journal/{self.mine.pk}/",
+            self.payload(title="Ganti baterai lagi"),
+            content_type="application/json",
+            **self.auth,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.mine.refresh_from_db()
+        self.assertEqual(self.mine.title, "Ganti baterai lagi")
+
+    def test_cannot_touch_someone_elses_log(self):
+        url = f"/api/v1/journal/{self.foreign.pk}/"
+        self.assertEqual(
+            self.client.patch(url, self.payload(), content_type="application/json", **self.auth).status_code,
+            404,
+        )
+        self.assertEqual(self.client.delete(url, **self.auth).status_code, 404)
+        self.assertTrue(RepairLog.objects.filter(pk=self.foreign.pk).exists())
+
+    def test_delete_own_log(self):
+        response = self.client.delete(f"/api/v1/journal/{self.mine.pk}/", **self.auth)
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(RepairLog.objects.filter(pk=self.mine.pk).exists())
+
+    def test_status_action_returns_log_summary_and_counts(self):
+        response = self.client.post(
+            f"/api/v1/journal/{self.mine.pk}/status/",
+            {"status": Status.SUCCEEDED},
+            content_type="application/json",
+            **self.auth,
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["log"]["status"], Status.SUCCEEDED)
+        self.assertEqual(data["by_status"]["succeeded"], 1)
+        self.assertEqual(data["summary"]["repairs"], 1)
+
+    def test_status_action_rejects_unknown_status(self):
+        response = self.client.post(
+            f"/api/v1/journal/{self.mine.pk}/status/",
+            {"status": "ngawur"},
+            content_type="application/json",
+            **self.auth,
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_options_lists_devices_and_prefills_from_guide(self):
+        guide = RepairGuide.objects.create(
+            title="Ganti baterai iPhone 12", slug="ganti-baterai-iphone-12", device=self.device,
+            author=self.user, summary="Langkah ganti baterai.", difficulty="Easy",
+            time_required_minutes=30, published=True,
+        )
+        data = self.client.get(
+            f"/api/v1/journal/options/?guide={guide.slug}", **self.auth
+        ).json()
+        self.assertIn({"slug": self.device.slug, "name": "iPhone 12"}, data["devices"])
+        self.assertEqual(data["prefill"]["device"], self.device.slug)
+        self.assertEqual(data["prefill"]["status"], Status.IN_PROGRESS)
+
+    def test_visitor_cannot_write(self):
+        response = self.client.post("/api/v1/journal/", self.payload(), content_type="application/json")
+        self.assertEqual(response.status_code, 403)

@@ -121,6 +121,9 @@ A session collects the symptoms a user ticks for one device and returns ranked l
 | JSON | `GET /api/symptoms/?device=&severity=` | Visitor |
 | JSON | `GET /api/diagnose/?device=<slug>&symptom=<id>&symptom=<id>` | Visitor, compute only |
 | JSON | `POST /api/diagnose/save/` | Visitor, saves a session |
+| JSON (DRF) | `GET /api/v1/symptoms/?device=&severity=`, `GET /api/v1/symptoms/<slug>/` | Visitor, read-only |
+| JSON (DRF) | `GET /api/v1/diagnose/?device=<slug>&symptom=<id>&symptom=<id>` | Visitor, compute only, `device` is required |
+| JSON (DRF) | `GET/POST /api/v1/diagnosis-sessions/` | Member, own sessions only, owner taken from `request.user` |
 | Read | `GET /diagnostics/my/sessions/` | Member, own sessions only |
 
 AJAX: ticking a symptom updates the ranked result list without a page reload. The page also renders the result from `?symptom=` on the server, so it works without JavaScript.
@@ -201,6 +204,8 @@ Information and referral only. No cart, no checkout, no payment.
 | Update | `POST /parts/<slug>/edit/` | Contributor, owner or Admin |
 | Delete | `POST /parts/<slug>/delete/` | Admin |
 | JSON | `GET /api/parts/?q=&device=&category=&max_price=` | Visitor |
+| Mobile API read | `GET /api/v1/parts/?q=&device=&category=&max_price=`, `GET /api/v1/parts/<slug>/` | Visitor, price and contact hidden |
+| Mobile API create | `POST /api/v1/parts/` (JSON, `Authorization: Token <token>` from `POST /api/v1/auth/token/`) | Contributor |
 | Sync | `POST /parts/sync/` | Admin |
 
 Auth filter: `PartSource.price` and `PartSource.contact` are excluded from the queryset for anonymous users. Excluding at the queryset level, not in the template, keeps the JSON endpoint honest too. `max_price` is ignored for anonymous users, because filtering on it would reveal the price.

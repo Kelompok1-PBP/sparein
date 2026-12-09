@@ -33,6 +33,14 @@ DEBUG = not PRODUCTION
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", ".pws.cs.ui.ac.id", os.getenv("PWS_HOST", "").strip()]
 CSRF_TRUSTED_ORIGINS = ["https://*.pws.cs.ui.ac.id"]
 
+# CORS cuma buat API yang dipanggil Flutter Web dari origin lain.
+# Token dikirim lewat header Authorization, bukan cookie, jadi credentials ga diizinkan.
+CORS_URLS_REGEX = r"^/api/.*$"
+CORS_ALLOWED_ORIGINS = [
+    origin.strip() for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()
+]
+CORS_ALLOWED_ORIGIN_REGEXES = [r"^http://(localhost|127\.0\.0\.1)(:\d+)?$"] if DEBUG else []
+
 
 # Application definition
 
@@ -49,10 +57,15 @@ INSTALLED_APPS = [
     'diagnostics',
     'parts',
     'journal',
+    'rest_framework',
+    'rest_framework.authtoken',
+    'corsheaders',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # harus di atas middleware yang bisa langsung balikin respons (WhiteNoise, CommonMiddleware)
+    'corsheaders.middleware.CorsMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',

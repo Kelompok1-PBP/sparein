@@ -441,3 +441,4 @@ class HistoryTests(DiagnoseSetup):
         self.assertNotContains(self.client.get(page), "Riwayat diagnosa")
         self.client.force_login(make_user("me"))
         self.assertContains(self.client.get(page), "Riwayat diagnosa")
+

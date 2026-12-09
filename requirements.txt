@@ -4,3 +4,5 @@ whitenoise
 psycopg2-binary
 requests
 python-dotenv
+djangorestframework
+django-cors-headers

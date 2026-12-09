@@ -67,6 +67,10 @@ Contoh: penyebab "Baterai aus" punya gejala A dan B. Kalau user mencentang A dan
 | JSON gejala | `GET /api/symptoms/?device=&severity=` | Semua |
 | JSON hasil | `GET /api/diagnose/?device=&symptom=` | Semua |
 | Simpan hasil | `POST /api/diagnose/save/` | Semua |
+| DRF: daftar gejala (mobile) | `GET /api/v1/symptoms/?device=&severity=` | Semua |
+| DRF: detail gejala (mobile) | `GET /api/v1/symptoms/<slug>/` | Semua |
+| DRF: hasil diagnosa (mobile) | `GET /api/v1/diagnose/?device=&symptom=` | Semua, cuma menghitung |
+| DRF: simpan dan riwayat sesi (mobile) | `GET/POST /api/v1/diagnosis-sessions/` | Login (token atau session), cuma milik sendiri |
 | Riwayat diagnosa | `GET /diagnostics/my/sessions/` | Login, cuma milik sendiri |
 
 Visitor yang buka form dilempar ke halaman login, Member kena 403. Pengecekan ada di view, memakai `core.permissions`.
