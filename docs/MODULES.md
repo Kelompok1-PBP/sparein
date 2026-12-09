@@ -201,6 +201,8 @@ Information and referral only. No cart, no checkout, no payment.
 | Update | `POST /parts/<slug>/edit/` | Contributor, owner or Admin |
 | Delete | `POST /parts/<slug>/delete/` | Admin |
 | JSON | `GET /api/parts/?q=&device=&category=&max_price=` | Visitor |
+| Mobile API read | `GET /api/v1/parts/?q=&device=&category=&max_price=`, `GET /api/v1/parts/<slug>/` | Visitor, price and contact hidden |
+| Mobile API create | `POST /api/v1/parts/` (JSON, `Authorization: Token <token>` from `POST /api/v1/auth/token/`) | Contributor |
 | Sync | `POST /parts/sync/` | Admin |
 
 Auth filter: `PartSource.price` and `PartSource.contact` are excluded from the queryset for anonymous users. Excluding at the queryset level, not in the template, keeps the JSON endpoint honest too. `max_price` is ignored for anonymous users, because filtering on it would reveal the price.

@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.urls import include, path
+from rest_framework.authtoken.views import obtain_auth_token
 from rest_framework.routers import DefaultRouter
 
 from devices.api import DeviceViewSet
@@ -14,6 +15,7 @@ router.register("symptoms", SymptomViewSet, basename="symptom")
 router.register("journal", JournalViewSet, basename="journal")
 
 urlpatterns = [
+    path("api/v1/auth/token/", obtain_auth_token, name="api-token"),
     path("api/v1/", include(router.urls)),
     path("api/v1/diagnose/", DiagnoseView.as_view(), name="api-v1-diagnose"),
     path("guides/", include("guides.urls")),

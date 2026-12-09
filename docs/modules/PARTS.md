@@ -151,6 +151,8 @@ Semua route dipasang tanpa prefix lewat `path("", include("parts.urls"))`.
 | 5 | `GET` `POST` | `/parts/<slug>/delete/` | `parts:delete` | Admin | HTML, redirect saat sukses, atau **JSON** untuk `POST` |
 | 6 | `GET` | `/api/parts/` | `parts:api` | Semua role | **JSON** |
 | 7 | `POST` | `/parts/sync/` | `parts:sync` | Admin | Redirect, atau **JSON** |
+| 8 | `GET` `POST` | `/api/v1/parts/` | `parts:api-v1-list` | `GET` semua role, `POST` Contributor | **JSON** (DRF), lihat [2.10](#210-api-v1-untuk-aplikasi-mobile) |
+| 9 | `GET` | `/api/v1/parts/<slug>/` | `parts:api-v1-detail` | Semua role | **JSON** (DRF) |
 
 ### Konvensi yang berlaku di semua method
 
@@ -379,6 +381,19 @@ Hasil `get_part_qs` **belum** melewati auth filter. Jangan menampilkan `part.sou
 | `_price` | `(value) -> int \| None` | Nilai positif, dibatasi `MAX_PRICE`. Selain itu `None`. |
 | `rupiah` | filter template | `185000` menjadi `Rp 185.000`, string kosong bila `None`. |
 | `days_ago` | filter template | Tanggal menjadi `hari ini`, `kemarin`, atau `12 hari lalu`. |
+
+### 2.10 API v1 untuk aplikasi mobile
+
+`parts/api_views.py` (view fungsi `@api_view`) dan `parts/serializers.py`. Route ada di `parts/urls.py`, karena router `/api/v1/` di `sparein/urls.py` tidak menangkap `parts/`.
+
+| Aspek | Kontrak |
+|---|---|
+| **Autentikasi** | Per view: `TokenAuthentication` lalu `SessionAuthentication`. Token didapat dari `POST /api/v1/auth/token/` dengan `{"username", "password"}`, lalu dikirim sebagai `Authorization: Token <token>`. Sesi tetap wajib CSRF. Kelas autentikasi tidak dipasang global supaya status API modul lain tidak berubah. |
+| **`GET /api/v1/parts/`** | Filter sama dengan `part_list` (`q`, `device`, `category`, `max_price` khusus Member). Pagination DRF 60 per halaman: `{"count", "next", "previous", "results"}`, urut nama. Item: `id`, `name`, `slug`, `part_number`, `category`, `category_label`, `image_url`, `source_count`, dan khusus Member `lowest_price`, `highest_price`. |
+| **`GET /api/v1/parts/<slug>/`** | Item di atas ditambah `description`, `compatibilities: [{device_slug, device_name, note}]`, dan `sources` dari `get_sources_for`: `vendor_name`, `city`, `url`, `last_checked` (`YYYY-MM-DD`), plus `price`, `currency`, `contact` khusus Member. Slug tidak ada menghasilkan `404`. |
+| **`POST /api/v1/parts/`** | Body JSON: `name`, `part_number`, `category`, `description`, `image_url`, `compatibilities: [{device: <slug perangkat>, note}]` (1 sampai 20, tidak boleh dobel), `sources: [{vendor_name, city, price, url, contact}]` (opsional, maksimal 30, `url` wajib `https://`, harga 1 sampai `MAX_PRICE`). Teks dibersihkan dengan `strip_tags`. Sukses `201` berisi bentuk detail, dengan `created_by` = pengirim. |
+| **Errors** | `400` per field (baris bersarang berupa map berkunci indeks, misal `{"sources": {"0": {"url": [...]}}}`), `401` tanpa login atau token salah, `403` bukan Contributor (`{"detail": "Butuh akun Contributor."}`) atau sesi tanpa CSRF, `404` slug tidak ada. |
+| **Idempotency & transaction** | `GET` idempoten. `POST` dibungkus `transaction.atomic()` dan tidak idempoten; cek daftar dulu sebelum mengulang. |
 
 ### Alur sinkronisasi
 
@@ -830,7 +845,7 @@ Di PWS tidak ada shell, jadi data diisi dengan menekan tombol **Sinkronkan data*
 python manage.py test parts
 ```
 
-94 tes dalam 17 kelas, mencakup: model dan slug, selector, auth filter harga dan kontak, proteksi hapus perangkat, filter template, halaman daftar dan detail, tambah, edit, hapus, JSON API, serta sinkronisasi (cache, upsert, rollback, fallback snapshot, tombol Admin). Tes sinkronisasi memakai mock `requests.get`, jadi tidak membutuhkan internet.
+94 tes dalam 17 kelas, mencakup: model dan slug, selector, auth filter harga dan kontak, proteksi hapus perangkat, filter template, halaman daftar dan detail, tambah, edit, hapus, JSON API, serta sinkronisasi (cache, upsert, rollback, fallback snapshot, tombol Admin). Tes sinkronisasi memakai mock `requests.get`, jadi tidak membutuhkan internet. Tes API v1 untuk mobile (`APITestCase`) ada di `parts/test_api.py`.
 
 ### Known limitations
 
@@ -855,6 +870,11 @@ python manage.py test parts
 ## 7. Changelog
 
 Mengikuti [Semantic Versioning](https://semver.org/lang/id/). Tanggal diambil dari riwayat git.
+
+### 1.1.0 · 2026-12-08
+
+- API DRF untuk aplikasi mobile: `GET` dan `POST /api/v1/parts/`, `GET /api/v1/parts/<slug>/` (`parts/api_views.py`, `parts/serializers.py`, `parts/test_api.py`).
+- Login token lewat `POST /api/v1/auth/token/`, plus `rest_framework.authtoken` dan `django-cors-headers` di settings proyek.
 
 ### 1.0.0 · 2026-10-30
 
