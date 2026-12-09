@@ -50,6 +50,7 @@ Owner: whole team. Changes require two approvals via CODEOWNERS.
 | `templates/partials/` | `header.html`, `footer.html`, `card.html`, `empty_state.html` |
 | Auth | `django.contrib.auth` plus `UserProfile` carrying `role` |
 | `core.permissions` | `is_member`, `is_contributor`, `is_admin` |
+| Mobile auth API | `POST /api/v1/auth/token/` (login), `POST /api/v1/auth/register/` (same rules as `/register/`), `GET /api/v1/auth/me/` (username and role), `POST /api/v1/auth/logout/` (deletes the token) |
 | Design tokens | Tailwind config mapping the palette in [`DESIGN-SYSTEM.md`](DESIGN-SYSTEM.md) |
 
 Roles: `VISITOR` (anonymous), `MEMBER`, `CONTRIBUTOR`, `ADMIN`.
