@@ -169,3 +169,29 @@ class DiagnosisSessionAPITest(DiagnosticsAPISetup):
         response = client.post(self.url, self.payload, format="json")
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertFalse(DiagnosisSession.objects.exists())
+
+
+class DiagnosisSessionTokenTests(APITestCase):
+    """Aplikasi mobile menyimpan dan membaca riwayat lewat token DRF."""
+
+    def setUp(self):
+        from rest_framework.authtoken.models import Token
+
+        category = DeviceCategory.objects.create(name="Phone")
+        self.device = Device.objects.create(name="iPhone 11", category=category, brand="Apple")
+        self.symptom = Symptom.objects.create(device=self.device, title="Baterai boros")
+        user = User.objects.create_user("mobile", password="Sparein!2026")
+        self.token = Token.objects.create(user=user).key
+        self.url = reverse("diagnostics-api:diagnosis-session-list")
+
+    def test_token_saves_and_lists_sessions(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token}")
+        payload = {"device": self.device.slug, "symptoms": [self.symptom.pk]}
+        self.assertEqual(self.client.post(self.url, payload, format="json").status_code, 201)
+        data = self.client.get(self.url).json()
+        self.assertEqual(len(data), 1)
+        self.assertEqual(data[0]["device"], self.device.slug)
+
+    def test_wrong_token_is_rejected(self):
+        self.client.credentials(HTTP_AUTHORIZATION="Token salah")
+        self.assertEqual(self.client.get(self.url).status_code, 401)
