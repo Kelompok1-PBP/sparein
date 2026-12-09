@@ -442,3 +442,30 @@ class HistoryTests(DiagnoseSetup):
         self.client.force_login(make_user("me"))
         self.assertContains(self.client.get(page), "Riwayat diagnosa")
 
+
+
+class SeedMigrationTests(TestCase):
+    """Migration 0002 memuat seed gejala ke database production yang kosong."""
+
+    def run_seed(self):
+        import importlib
+
+        from django.apps import apps as django_apps
+
+        module = importlib.import_module("diagnostics.migrations.0002_seed_gejala")
+        module.seed(django_apps, None)
+
+    def test_loads_symptoms_and_causes_for_existing_devices(self):
+        iphone = make_device("iPhone 17")
+        self.assertEqual(iphone.slug, "iphone-17")
+        self.run_seed()
+        self.assertEqual(Symptom.objects.filter(device=iphone).count(), 4)
+        cause = Cause.objects.get(device=iphone, title="Baterai sudah aus")
+        self.assertEqual(cause.symptoms.count(), 2)
+
+    def test_skips_missing_devices_and_is_idempotent(self):
+        make_device("iPhone 17")
+        self.run_seed()
+        self.run_seed()
+        self.assertEqual(Symptom.objects.count(), 4)
+        self.assertFalse(Symptom.objects.filter(device__slug="macbook-air-13").exists())
